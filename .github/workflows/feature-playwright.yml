@@ -1,0 +1,134 @@
+name: Feature Playwright Gate
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feature-playwright-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  feature-playwright:
+    name: Test newly added features
+    runs-on: ubuntu-latest
+    env:
+      E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Identify newly added feature documents
+        id: changes
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+            if [[ "$base" == "0000000000000000000000000000000000000000" ]]; then
+              base="$(git rev-list --max-parents=0 HEAD)"
+            fi
+          fi
+
+          git diff --name-status "$base" "$GITHUB_SHA" > /tmp/feature-changes.txt
+          awk '$1 == "A" && $2 ~ /^docs\/features\/[^/]+\.md$/ { print $2 }' /tmp/feature-changes.txt > /tmp/new-feature-docs.txt
+
+          if [[ ! -s /tmp/new-feature-docs.txt ]]; then
+            echo "No newly added docs/features/*.md file was found. Existing feature documents are intentionally skipped."
+            echo "has_features=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "New feature documents:"
+          cat /tmp/new-feature-docs.txt
+          echo "has_features=true" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Validate feature-to-test mapping
+        if: steps.changes.outputs.has_features == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          base="${{ steps.changes.outputs.base }}"
+          changed_files="$(git diff --name-only "$base" "$GITHUB_SHA")"
+          test_files=()
+
+          while IFS= read -r feature_doc; do
+            feature_name="$(basename "$feature_doc" .md)"
+            feature_test="tests/features/${feature_name}.spec.ts"
+
+            if [[ ! -f "$feature_test" ]]; then
+              echo "::error file=$feature_doc::Missing Playwright test: $feature_test"
+              echo "Create one test file for each newly added feature document."
+              exit 1
+            fi
+
+            if ! grep -Fxq "$feature_test" <<< "$changed_files"; then
+              echo "::error file=$feature_doc::The matching Playwright test must be added or changed in this push: $feature_test"
+              exit 1
+            fi
+
+            applied_files="$(grep '적용 파일:' "$feature_doc" | grep -oE '`[^`]+`' | tr -d '`' || true)"
+            if [[ -z "$applied_files" ]]; then
+              echo "::error file=$feature_doc::The final spec must include an 적용 파일: line."
+              exit 1
+            fi
+
+            while IFS= read -r applied_file; do
+              if ! grep -Fxq "$applied_file" <<< "$changed_files"; then
+                echo "::error file=$feature_doc::Implementation file was not changed in this push: $applied_file"
+                exit 1
+              fi
+            done <<< "$applied_files"
+
+            test_files+=("$feature_test")
+          done < /tmp/new-feature-docs.txt
+
+          printf '%s\n' "${test_files[@]}" > /tmp/feature-test-files.txt
+
+      - name: Set up pnpm
+        if: steps.changes.outputs.has_features == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        if: steps.changes.outputs.has_features == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Require CI login credentials
+        if: steps.changes.outputs.has_features == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${E2E_USERNAME:-}" || -z "${E2E_PASSWORD:-}" ]]; then
+            echo "::error::Set E2E_USERNAME and E2E_PASSWORD repository secrets before enabling feature Playwright checks."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        if: steps.changes.outputs.has_features == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browser
+        if: steps.changes.outputs.has_features == 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run tests for newly added features
+        if: steps.changes.outputs.has_features == 'true'
+        run: pnpm exec playwright test $(tr '\n' ' ' < /tmp/feature-test-files.txt) --project=chromium
