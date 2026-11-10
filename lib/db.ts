@@ -1,49 +1,61 @@
 import postgres from 'postgres'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import * as schema from './schema'
+import {
+  clearLegacyGlobalSql,
+  createBuildDbBlocker,
+  createDevDbGate,
+  DB_TAG_QUERY,
+  extractDbTag,
+  gateClient,
+  initializeDatabase,
+  type GuardedEnvironment,
+} from './env-guard'
+
+type SqlClient = ReturnType<typeof postgres>
 
 const globalForDb = globalThis as unknown as {
-  sql: ReturnType<typeof postgres> | undefined
+  guardedSql: SqlClient | undefined
+  guardedSqlUrl: string | undefined
+  sql?: unknown
 }
 
-let db: ReturnType<typeof drizzle> | null = null
+clearLegacyGlobalSql(process.env, globalForDb)
 
-function normalizeDatabaseUrl(raw: string | undefined) {
-  if (!raw) {
-    return null
-  }
-
-  const trimmed = raw.trim()
-  if (!trimmed) {
-    return null
-  }
-
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1).trim() || null
-  }
-
-  return trimmed
-}
-
-const databaseUrl = normalizeDatabaseUrl(process.env.DATABASE_URL)
-
-if (databaseUrl) {
+function createDevelopmentDatabase(databaseUrl: string, dbHost: GuardedEnvironment['dbHost']) {
   try {
-    const sql = globalForDb.sql ?? postgres(databaseUrl, { prepare: false })
-
-    if (process.env.NODE_ENV !== 'production') {
-      globalForDb.sql = sql
+    if (globalForDb.guardedSql && globalForDb.guardedSqlUrl === databaseUrl) {
+      return drizzle(globalForDb.guardedSql, { schema })
     }
 
-    db = drizzle(sql, { schema })
+    const rawClient = postgres(databaseUrl, { prepare: false })
+    const guardedClient = gateClient(
+      rawClient,
+      createDevDbGate(async () => extractDbTag(await rawClient.unsafe(DB_TAG_QUERY)), dbHost),
+    )
+
+    globalForDb.guardedSql = guardedClient
+    globalForDb.guardedSqlUrl = databaseUrl
+    return drizzle(guardedClient, { schema })
   } catch (error) {
-    // Keep module import safe during build; handlers can return graceful errors when db is unavailable.
     console.error('Database initialization failed:', error)
-    db = null
+    return null
   }
 }
+
+function createProductionDatabase(databaseUrl: string) {
+  try {
+    return drizzle(postgres(databaseUrl, { prepare: false }), { schema })
+  } catch (error) {
+    console.error('Database initialization failed:', error)
+    return null
+  }
+}
+
+const db = initializeDatabase(process.env, {
+  buildBlocked: () => createBuildDbBlocker<ReturnType<typeof drizzle>>(),
+  production: createProductionDatabase,
+  development: createDevelopmentDatabase,
+})
 
 export { db }

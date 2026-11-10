@@ -10,7 +10,9 @@
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "db:seed:dev": "node scripts/seed-dev.ts",
+    "test:env-guard": "node --test scripts/env-guard.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
