@@ -1,6 +1,7 @@
 // Fail-closed environment/database guard. Pure TypeScript, no imports, so Node can run it directly.
 
 export type AppEnv = 'production' | 'development'
+export type DatabasePurpose = 'application' | 'migration'
 
 export type EnvSource = Record<string, string | undefined>
 
@@ -38,6 +39,23 @@ export function clearLegacyGlobalSql(env: EnvSource, target: { sql?: unknown }):
   }
 }
 
+export function getDevelopmentClient<T>(
+  registry: { guardedSql?: T; guardedSqlUrl?: string },
+  databaseUrl: string,
+  create: () => T,
+): T {
+  if (registry.guardedSql) {
+    if (registry.guardedSqlUrl !== databaseUrl) {
+      throw new EnvGuardError('R6', 'Development database URL changed; restart the process.')
+    }
+    return registry.guardedSql
+  }
+  const client = create()
+  registry.guardedSql = client
+  registry.guardedSqlUrl = databaseUrl
+  return client
+}
+
 export function createBuildDbBlocker<T extends object>(): T {
   return new Proxy(Object.create(null) as T, {
     get() {
@@ -64,11 +82,7 @@ export function initializeDatabase<T>(
     return factories.buildBlocked()
   }
 
-  const { appEnv, dbHost } = validateEnvironment(env)
-  const databaseUrl = clean(env.DATABASE_URL)
-  if (!databaseUrl) {
-    throw new EnvGuardError('R2', 'DATABASE_URL is not set.')
-  }
+  const { appEnv, dbHost, databaseUrl } = resolveDatabaseEnvironment(env)
 
   return appEnv === 'development'
     ? factories.development(databaseUrl, dbHost)
@@ -100,8 +114,11 @@ export function normalizeHost(host: string): string {
 
 function parseDatabaseHost(rawUrl: string): string | null {
   try {
-    const hostname = new URL(rawUrl).hostname
-    return hostname ? normalizeHost(hostname) : null
+    const url = new URL(rawUrl)
+    const hostname = url.hostname
+    return (url.protocol === 'postgres:' || url.protocol === 'postgresql:') && hostname && !hostname.includes(',')
+      ? normalizeHost(hostname)
+      : null
   } catch {
     // The parser error can echo the input, so it is intentionally dropped.
     return null
@@ -116,8 +133,28 @@ function parseProdHost(raw: string): string | null {
   return normalizeHost(raw)
 }
 
+function validateDevelopmentUrl(rawUrl: string): void {
+  try {
+    decodeURIComponent(rawUrl)
+    const authority = /^postgres(?:ql)?:\/\/([^/?#]*)/i.exec(rawUrl)?.[1]
+    if (!authority || (authority.match(/@/g)?.length ?? 0) > 1) throw new Error()
+    const rawHost = authority.slice(authority.lastIndexOf('@') + 1)
+    const hostMatch = /^([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.?)(?::([0-9]+))?$/i.exec(rawHost)
+    if (!hostMatch) throw new Error()
+    const url = new URL(rawUrl)
+    if (url.hostname.toLowerCase() !== hostMatch[1].toLowerCase()) throw new Error()
+    if (hostMatch[2] && (Number(hostMatch[2]) < 1 || Number(hostMatch[2]) > 65535)) throw new Error()
+    if (!url.pathname || url.pathname === '/') throw new Error()
+    for (const [key] of url.searchParams) {
+      if (key !== 'sslmode') throw new Error()
+    }
+  } catch {
+    throw new EnvGuardError('R2', 'Development DATABASE_URL contains an unsupported host or connection parameter.')
+  }
+}
+
 // R1-R7. Reads only server environment variables; never request data.
-export function validateEnvironment(env: EnvSource): GuardedEnvironment {
+export function resolveDatabaseEnvironment(env: EnvSource, purpose: DatabasePurpose = 'application'): GuardedEnvironment & { databaseUrl: string } {
   const rawAppEnv = clean(env.APP_ENV)
   if (!rawAppEnv) {
     throw new EnvGuardError('R1', 'APP_ENV is not set.')
@@ -127,18 +164,38 @@ export function validateEnvironment(env: EnvSource): GuardedEnvironment {
   }
   const appEnv = rawAppEnv as AppEnv
 
-  const databaseUrl = clean(env.DATABASE_URL)
+  const urlName = appEnv === 'production' ? 'DATABASE_URL' : purpose === 'migration' ? 'DEV_MIGRATION_DATABASE_URL' : 'DEV_DATABASE_URL'
+  if (appEnv === 'development' && clean(env.DATABASE_URL)) {
+    throw new EnvGuardError('R2', 'Production DATABASE_URL must not be present in a Development environment.')
+  }
+  const databaseUrl = clean(env[urlName])
   const prodHostRaw = clean(env.PROD_DB_HOST)
   const dbEnvTag = clean(env.DB_ENV_TAG)
 
   if (!databaseUrl) {
-    throw new EnvGuardError('R2', 'DATABASE_URL is not set.')
+    throw new EnvGuardError('R2', `${urlName} is not set.`)
   }
   if (!prodHostRaw) {
     throw new EnvGuardError('R2', 'PROD_DB_HOST is not set.')
   }
   if (!dbEnvTag) {
     throw new EnvGuardError('R2', 'DB_ENV_TAG is not set.')
+  }
+
+  if (appEnv === 'development') {
+    validateDevelopmentUrl(databaseUrl)
+    const expectedRole = purpose === 'migration' ? 'kibo_migrator_login' : 'kibo_app_login'
+    let username: string
+    try {
+      const parsedUrl = new URL(databaseUrl)
+      username = decodeURIComponent(parsedUrl.username)
+      if (!parsedUrl.password) throw new Error()
+    } catch {
+      throw new EnvGuardError('R2', 'Development database credentials are missing or invalid.')
+    }
+    if (username !== expectedRole) {
+      throw new EnvGuardError('R2', `Development ${purpose} database role is not permitted.`)
+    }
   }
 
   const dbHost = parseDatabaseHost(databaseUrl)
@@ -179,6 +236,11 @@ export function validateEnvironment(env: EnvSource): GuardedEnvironment {
     throw new EnvGuardError('R7', 'Production must connect to the PROD_DB_HOST database only.', dbHost)
   }
 
+  return { appEnv, dbHost, databaseUrl }
+}
+
+export function validateEnvironment(env: EnvSource, purpose: DatabasePurpose = 'application'): GuardedEnvironment {
+  const { appEnv, dbHost } = resolveDatabaseEnvironment(env, purpose)
   return { appEnv, dbHost }
 }
 
@@ -220,6 +282,22 @@ export function createDevDbGate(
     }
 
     return pending
+  }
+}
+
+export function createAdvisoryDevDbGate(
+  readTag: () => Promise<string | null | undefined>,
+  host: string,
+): () => Promise<void> {
+  let started = false
+  return () => {
+    if (!started) {
+      started = true
+      void Promise.resolve().then(readTag).then((tag) => assertDevelopmentDbTag(tag, host)).catch(() => {
+        console.warn('[env-guard R8] Development database tag could not be verified; access is continuing.')
+      })
+    }
+    return Promise.resolve()
   }
 }
 
@@ -277,10 +355,18 @@ export function gateQuery<T extends object>(query: T, gate: () => Promise<void>)
 }
 
 // Wraps a postgres.js client so no query, transaction or connection starts before the gate passes.
-export function gateClient<T extends object>(client: T, gate: () => Promise<void>): T {
+export function gateClient<T extends object>(client: T, gate: () => Promise<void>, release?: () => void): T {
+  let released = false
+  const guardedGate = async () => {
+    if (released) throw new EnvGuardError('R8', 'The reserved client has been released.')
+    await gate()
+    if (released) throw new EnvGuardError('R8', 'The reserved client has been released.')
+  }
   const methods = client as unknown as Record<string, (...args: unknown[]) => unknown>
+  const options = Reflect.get(client, 'options', client) as { parsers?: unknown; serializers?: unknown } | undefined
+  const safeOptions = options && { parsers: options.parsers, serializers: options.serializers }
   const invokeQuery = (method: string, args: unknown[]) =>
-    gateQuery(methods[method](...args) as object, gate)
+    gateQuery(methods[method](...args) as object, guardedGate)
 
   const wrapTransaction = (method: 'begin' | 'savepoint', args: unknown[]) => {
     const callbackIndex = typeof args[0] === 'string' ? 1 : 0
@@ -291,19 +377,20 @@ export function gateClient<T extends object>(client: T, gate: () => Promise<void
 
     const guardedArgs = [...args]
     guardedArgs[callbackIndex] = (transactionClient: object) =>
-      callback(gateClient(transactionClient, gate))
-    return gate().then(() => methods[method](...guardedArgs))
+      callback(gateClient(transactionClient, guardedGate))
+    return guardedGate().then(() => methods[method](...guardedArgs))
   }
 
   const facade = function guardedSqlTag(...args: unknown[]) {
-    return gateQuery(Reflect.apply(client as (...values: unknown[]) => object, client, args), gate)
+    return gateQuery(Reflect.apply(client as (...values: unknown[]) => object, client, args), guardedGate)
   }
 
   return new Proxy(facade, {
     apply(_target, _thisArg, args) {
-      return gateQuery(Reflect.apply(client as (...values: unknown[]) => object, client, args), gate)
+      return gateQuery(Reflect.apply(client as (...values: unknown[]) => object, client, args), guardedGate)
     },
     get(_target, prop) {
+      if (prop === 'then') return undefined
       if (prop === 'unsafe' || prop === 'file') {
         return (...args: unknown[]) => invokeQuery(prop, args)
       }
@@ -316,18 +403,29 @@ export function gateClient<T extends object>(client: T, gate: () => Promise<void
         return (...args: unknown[]) => wrapTransaction('begin', args)
       }
       if (prop === 'reserve') {
-        return (...args: unknown[]) => gate().then(() => methods.reserve(...args)).then((reserved) => gateClient(reserved as object, gate))
+        return (...args: unknown[]) => guardedGate().then(() => methods.reserve(...args)).then((reserved) => {
+          const reservedClient = reserved as { release(): void }
+          return gateClient(reservedClient, guardedGate, () => reservedClient.release())
+        })
+      }
+      if (prop === 'release' && release) {
+        return () => {
+          if (released) return
+          released = true
+          release()
+        }
       }
       if (prop === 'savepoint') {
         return (...args: unknown[]) => wrapTransaction('savepoint', args)
       }
       if (prop === 'listen' || prop === 'notify' || prop === 'subscribe') {
-        return (...args: unknown[]) => gate().then(() => methods[prop](...args))
+        return (...args: unknown[]) => guardedGate().then(() => methods[prop](...args))
       }
       if (prop === 'end' || prop === 'close') {
         return (...args: unknown[]) => methods[prop](...args)
       }
-      if (prop === 'options' || prop === 'parameters' || prop === 'CLOSE' || prop === 'END' || prop === 'PostgresError' || prop === 'types' || prop === 'typed' || prop === 'array' || prop === 'json') {
+      if (prop === 'options') return safeOptions
+      if (prop === 'parameters' || prop === 'CLOSE' || prop === 'END' || prop === 'PostgresError' || prop === 'types' || prop === 'typed' || prop === 'array' || prop === 'json') {
         return Reflect.get(client, prop, client)
       }
 

@@ -3,16 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/isolated-dev.ts next",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "test:e2e": "playwright test",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio",
+    "db:generate": "node scripts/isolated-dev.ts generate",
+    "db:migrate": "node scripts/migrate-dev.ts",
+    "db:studio": "node scripts/isolated-dev.ts studio",
     "db:seed:dev": "node scripts/seed-dev.ts",
-    "test:env-guard": "node --test scripts/env-guard.test.ts"
+    "test:env-guard": "node --test scripts/env-guard.test.ts scripts/migration-guard.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",

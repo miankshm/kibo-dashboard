@@ -2,8 +2,11 @@
 import { config as loadEnv } from 'dotenv'
 import postgres from 'postgres'
 // @ts-ignore Node requires the .ts extension here; tsconfig does not enable allowImportingTsExtensions.
-import { assertDevelopmentDbTag, DB_TAG_QUERY, extractDbTag, readEnvValue, validateEnvironment } from '../lib/env-guard.ts'
+import { createAdvisoryDevDbGate, DB_TAG_QUERY, extractDbTag, resolveDatabaseEnvironment } from '../lib/env-guard.ts'
+// @ts-ignore Node requires the .ts extension here; tsconfig does not enable allowImportingTsExtensions.
+import { assertDevelopmentEnvIsolated } from './dev-env-isolation.ts'
 
+assertDevelopmentEnvIsolated(process.env)
 loadEnv({ path: '.env.local', quiet: true })
 
 const HISTORY_YEARS = 5
@@ -98,17 +101,22 @@ function buildSaleRow(storeId: string, base: number, date: Date, random: () => n
 
 async function main() {
   // R1-R7: only Development, never the Production host.
-  const { appEnv, dbHost } = validateEnvironment(process.env)
+  const { appEnv, dbHost, databaseUrl } = resolveDatabaseEnvironment(process.env)
   if (appEnv !== 'development') {
     throw new Error('[seed-dev] Refusing to run outside APP_ENV=development.')
   }
-
-  const databaseUrl = readEnvValue(process.env.DATABASE_URL) as string
   const sql = postgres(databaseUrl, { max: 1, prepare: false })
 
   try {
-    // R8 runs before the first write.
-    assertDevelopmentDbTag(extractDbTag(await sql.unsafe(DB_TAG_QUERY)), dbHost)
+    const gate = createAdvisoryDevDbGate(async () => {
+      const diagnosticClient = postgres(databaseUrl, { max: 1, prepare: false, connect_timeout: 5 })
+      try {
+        return extractDbTag(await diagnosticClient.unsafe(DB_TAG_QUERY))
+      } finally {
+        await diagnosticClient.end({ timeout: 5 })
+      }
+    }, dbHost)
+    await gate()
 
     const today = new Date()
     const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 1))

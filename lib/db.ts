@@ -4,10 +4,11 @@ import * as schema from './schema'
 import {
   clearLegacyGlobalSql,
   createBuildDbBlocker,
-  createDevDbGate,
+  createAdvisoryDevDbGate,
   DB_TAG_QUERY,
   extractDbTag,
   gateClient,
+  getDevelopmentClient,
   initializeDatabase,
   type GuardedEnvironment,
 } from './env-guard'
@@ -24,21 +25,23 @@ clearLegacyGlobalSql(process.env, globalForDb)
 
 function createDevelopmentDatabase(databaseUrl: string, dbHost: GuardedEnvironment['dbHost']) {
   try {
-    if (globalForDb.guardedSql && globalForDb.guardedSqlUrl === databaseUrl) {
-      return drizzle(globalForDb.guardedSql, { schema })
-    }
-
-    const rawClient = postgres(databaseUrl, { prepare: false })
-    const guardedClient = gateClient(
-      rawClient,
-      createDevDbGate(async () => extractDbTag(await rawClient.unsafe(DB_TAG_QUERY)), dbHost),
-    )
-
-    globalForDb.guardedSql = guardedClient
-    globalForDb.guardedSqlUrl = databaseUrl
+    const guardedClient = getDevelopmentClient(globalForDb, databaseUrl, () => {
+      const rawClient = postgres(databaseUrl, { prepare: false, idle_timeout: 20 })
+      return gateClient(
+        rawClient,
+        createAdvisoryDevDbGate(async () => {
+          const diagnosticClient = postgres(databaseUrl, { max: 1, prepare: false, connect_timeout: 5 })
+          try {
+            return extractDbTag(await diagnosticClient.unsafe(DB_TAG_QUERY))
+          } finally {
+            await diagnosticClient.end({ timeout: 5 })
+          }
+        }, dbHost),
+      )
+    })
     return drizzle(guardedClient, { schema })
-  } catch (error) {
-    console.error('Database initialization failed:', error)
+  } catch {
+    console.error('Development database initialization failed; restart the process if its URL changed.')
     return null
   }
 }
