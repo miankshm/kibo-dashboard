@@ -1,0 +1,15 @@
+
+> my-project@0.1.0 dev
+> next dev
+
+▲ Next.js 16.2.4 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.2.96:3000
+- Environments: .env.local
+✓ Ready in 1204ms
+
+ GET /login 200 in 3.4s (next.js: 3.1s, application-code: 254ms)
+ GET /login 200 in 152ms (next.js: 14ms, application-code: 137ms)
+ GET /api/v1/sales?storeKey=all&startDate=2026-11-18&endDate=2026-12-17&limit=30&sortOrder=asc 200 in 2.5s (next.js: 1333ms, application-code: 1129ms)
+  Reload env: .env.local
+ GET /login 200 in 177ms (next.js: 81ms, application-code: 95ms)
