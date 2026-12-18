@@ -18,7 +18,7 @@ const loginCopy = {
   ko: {
     title: 'Kibo 관리자 전용 로그인',
     description: '내부 대시보드는 로그인한 관리자만 접근할 수 있습니다.',
-    demoNotice: '데모 환경입니다. 샘플 데이터는 매일 04:00(KST)에 초기화되며 메일은 발송되지 않습니다.',
+    demoNotice: '데모 환경입니다. 샘플 데이터는 매일 초기화되며 메일은 발송되지 않습니다.',
     langButton: 'English',
     joinTitle: '가입 요청',
     joinDescription: '아직 계정이 없다면 이메일을 보내서 관리자의 승인을 요청할 수 있습니다.',
@@ -48,7 +48,7 @@ const loginCopy = {
   en: {
     title: 'Kibo Admin Sign In',
     description: 'Only authenticated admins can access the internal dashboard.',
-    demoNotice: 'Demo environment. Sample data resets daily at 04:00 KST and no emails are sent.',
+    demoNotice: 'Demo environment. Sample data resets daily and no emails are sent.',
     langButton: '한국어',
     joinTitle: 'Request Access',
     joinDescription: 'If you do not have an account yet, request approval from an admin with your email.',
