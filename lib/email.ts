@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer'
+import { isDemoMode } from '@/lib/demo-mode'
 
 type SendEmailInput = {
   to: string | string[]
@@ -23,6 +24,10 @@ function parseSmtpPort(value: string | undefined): number {
 }
 
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
+  if (isDemoMode()) {
+    return { ok: false, message: '데모 환경에서는 메일이 발송되지 않습니다.' }
+  }
+
   const host = process.env.SMTP_HOST
   const port = parseSmtpPort(process.env.SMTP_PORT)
   const secure = (process.env.SMTP_SECURE ?? 'true').toLowerCase() === 'true'
