@@ -1,7 +1,7 @@
 import { inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { assertDemoDatabaseIsSafe } from '@/lib/demo-mode'
-import { DEMO_START_DATE, DEMO_STORE_KEYS, buildDemoSalesRows, getKstYesterday, type Random } from '@/lib/demo-sales'
+import { DEMO_START_DATE, DEMO_STORE_KEYS, buildDemoSalesRows, getTorontoYesterday, type Random } from '@/lib/demo-sales'
 import { aiAnalysisReports, auditLogs, bulkUploadHistories, sales, salesRecordsNew, salesRest, stores } from '@/lib/schema'
 
 const INSERT_CHUNK_SIZE = 500
@@ -24,7 +24,7 @@ export async function resetDemoData(now: Date = new Date(), random: Random = Mat
     throw new Error(`Demo stores are missing. Expected keys: ${DEMO_STORE_KEYS.join(', ')}`)
   }
 
-  const endDate = getKstYesterday(now)
+  const endDate = getTorontoYesterday(now)
   const rows = buildDemoSalesRows({
     storeIds: storeRows.map((store) => store.id),
     startDate: DEMO_START_DATE,

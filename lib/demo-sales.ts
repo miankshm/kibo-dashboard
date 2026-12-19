@@ -101,9 +101,18 @@ export function calculateDemoDailyColumns(input: DemoDailyInput) {
   }
 }
 
-// Returns the YYYY-MM-DD date that is "yesterday" in Korea Standard Time (UTC+9).
-export function getKstYesterday(now: Date): string {
-  return new Date(now.getTime() + (9 - 24) * 3600_000).toISOString().slice(0, 10)
+// Returns the YYYY-MM-DD date that is "yesterday" in Toronto (America/Toronto), where the demo is run.
+export function getTorontoYesterday(now: Date): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Toronto',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now)
+  const value = (type: string) => parts.find((part) => part.type === type)!.value
+  const today = new Date(`${value('year')}-${value('month')}-${value('day')}T00:00:00Z`)
+  today.setUTCDate(today.getUTCDate() - 1)
+  return today.toISOString().slice(0, 10)
 }
 
 function listDates(startDate: string, endDate: string): string[] {
