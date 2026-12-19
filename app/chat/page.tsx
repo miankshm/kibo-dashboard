@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useStore } from '@/store/useStore'
+import { isDemoBuild } from '@/lib/demo-mode'
 
 type ChatMessage = {
   id: number
@@ -200,7 +201,7 @@ export default function ChatPage() {
     {
       id: 1,
       role: 'assistant',
-      content: chatCopy.ko.greeting,
+      content: chatCopy[isDemoBuild ? 'en' : 'ko'].greeting,
     },
   ])
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -309,9 +310,10 @@ export default function ChatPage() {
             <Button asChild type="button" variant="outline" size="sm">
               <Link href="/login">{copy.login}</Link>
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={toggleLanguage}>
+            {!isDemoBuild && (
+              <Button type="button" variant="outline" size="sm" onClick={toggleLanguage}>
               {language === 'ko' ? 'English' : '한국어'}
-            </Button>
+            </Button>)}
           </div>
         </div>
       </header>

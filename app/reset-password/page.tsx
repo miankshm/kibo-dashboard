@@ -1,6 +1,7 @@
 'use client'
 
 import { FormEvent, Suspense, useState } from 'react'
+import { isDemoBuild } from '@/lib/demo-mode'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Loader2, Mail } from 'lucide-react'
@@ -81,7 +82,7 @@ function localizeResetError(message: string | undefined, language: ResetPassword
 }
 
 function ResetPasswordContent() {
-  const [language, setLanguage] = useState<ResetPasswordLanguage>('ko')
+  const [language, setLanguage] = useState<ResetPasswordLanguage>(isDemoBuild ? 'en' : 'ko')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -150,16 +151,18 @@ function ResetPasswordContent() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <div className="absolute right-4 top-4 sm:right-8 sm:top-8">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setLanguage((prev) => (prev === 'ko' ? 'en' : 'ko'))}
-        >
-          {copy.languageButton}
-        </Button>
-      </div>
+      {!isDemoBuild && (
+        <div className="absolute right-4 top-4 sm:right-8 sm:top-8">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setLanguage((prev) => (prev === 'ko' ? 'en' : 'ko'))}
+          >
+            {copy.languageButton}
+          </Button>
+        </div>
+      )}
 
       <Card className="w-full max-w-md border-transparent shadow-none">
         <CardHeader className="space-y-3 text-center">

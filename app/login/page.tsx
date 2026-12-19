@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { isDemoBuild } from '@/lib/demo-mode'
 import Link from 'next/link'
 import { LoginForm } from '@/components/auth/LoginForm'
 import { Lock, Mail, MessageCircle, Send } from 'lucide-react'
@@ -78,7 +79,7 @@ const loginCopy = {
 } as const
 
 export default function LoginPage({ searchParams }: LoginPageProps) {
-  const [language, setLanguage] = useState<LoginLanguage>('ko')
+  const [language, setLanguage] = useState<LoginLanguage>(isDemoBuild ? 'en' : 'ko')
   const [joinEmail, setJoinEmail] = useState('')
   const [joinSubmitted, setJoinSubmitted] = useState(false)
   const [joinSubmitting, setJoinSubmitting] = useState(false)
@@ -106,16 +107,18 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
 
   return (
     <main className="relative flex min-h-screen flex-col overflow-hidden bg-background lg:flex-row">
-      <div className="absolute right-4 top-4 z-20 sm:right-8 sm:top-8">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setLanguage((prev) => (prev === 'ko' ? 'en' : 'ko'))}
-        >
-          {copy.langButton}
-        </Button>
-      </div>
+      {!isDemoBuild && (
+        <div className="absolute right-4 top-4 z-20 sm:right-8 sm:top-8">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setLanguage((prev) => (prev === 'ko' ? 'en' : 'ko'))}
+          >
+            {copy.langButton}
+          </Button>
+        </div>
+      )}
 
       {/* Left: Kibo AI chatbot intro for general customers */}
       <div className="relative flex min-h-[50vh] w-full flex-col items-start justify-start overflow-hidden bg-[#99B759] px-8 pt-20 text-left text-primary-foreground sm:px-12 sm:pt-24 lg:min-h-screen lg:w-1/2 lg:flex-none lg:pt-52">

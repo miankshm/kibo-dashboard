@@ -4,6 +4,7 @@ import { Menu, Moon, Sun, Bot, Languages, LogOut } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { useStore } from '@/store/useStore'
+import { isDemoBuild } from '@/lib/demo-mode'
 import { useWorkflow } from '@/contexts/workflow-context'
 import { StoreSelector } from '@/components/dashboard/StoreSelector'
 import { getTranslation } from '@/lib/i18n'
@@ -65,15 +66,17 @@ export function Header() {
             <span className="sr-only">{text.header.ai}</span>
           </Button>
 
-          <Button
-            variant="ghost"
-            onClick={toggleLanguage}
-            className="gap-2 px-3 text-sm font-medium"
-          >
-            <Languages className="h-4 w-4" />
-            <span>{language === 'ko' ? 'EN' : 'KR'}</span>
-            <span className="sr-only">{text.header.language}</span>
-          </Button>
+          {!isDemoBuild && (
+            <Button
+              variant="ghost"
+              onClick={toggleLanguage}
+              className="gap-2 px-3 text-sm font-medium"
+            >
+              <Languages className="h-4 w-4" />
+              <span>{language === 'ko' ? 'EN' : 'KR'}</span>
+              <span className="sr-only">{text.header.language}</span>
+            </Button>
+          )}
 
           {/* Dark Mode Toggle */}
           <Button

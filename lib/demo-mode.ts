@@ -4,6 +4,10 @@ export function isDemoMode(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.APP_ENV === 'demo'
 }
 
+// NEXT_PUBLIC_* values are inlined at build time, so client components can use this too.
+// The demo is English-only for on-site presentations: no Korean UI and no language toggle.
+export const isDemoBuild = process.env.NEXT_PUBLIC_APP_ENV === 'demo'
+
 // Fails closed: destructive demo operations run only when the demo DB host is known
 // and differs from the production DB host. PRODUCTION_DB_HOST may be a host name or a
 // connection URL; only the host is compared.

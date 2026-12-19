@@ -4,6 +4,7 @@ import { FormEvent, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
+import { isDemoBuild } from '@/lib/demo-mode'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -24,7 +25,7 @@ export function ActivateAccountForm({ token, language = 'en', onToggleLanguage }
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDone, setIsDone] = useState(false)
-  const resolvedLanguage: ActivateLanguage = language === 'ko' ? 'ko' : 'en'
+  const resolvedLanguage: ActivateLanguage = isDemoBuild ? 'en' : language === 'ko' ? 'ko' : 'en'
   const copy = activateCopy[resolvedLanguage]
   const handleToggleLanguage = onToggleLanguage ?? (() => {})
 
@@ -78,11 +79,13 @@ export function ActivateAccountForm({ token, language = 'en', onToggleLanguage }
   if (tokenMissing) {
     return (
       <div className="space-y-4">
-        <div className="flex justify-end">
-          <Button type="button" variant="outline" size="sm" onClick={handleToggleLanguage}>
-            {copy.languageButton}
-          </Button>
-        </div>
+        {!isDemoBuild && (
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" size="sm" onClick={handleToggleLanguage}>
+              {copy.languageButton}
+            </Button>
+          </div>
+        )}
         <p className="rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {copy.invalidLink}
         </p>
@@ -96,11 +99,13 @@ export function ActivateAccountForm({ token, language = 'en', onToggleLanguage }
   if (isDone) {
     return (
       <div className="space-y-4">
-        <div className="flex justify-end">
-          <Button type="button" variant="outline" size="sm" onClick={handleToggleLanguage}>
-            {copy.languageButton}
-          </Button>
-        </div>
+        {!isDemoBuild && (
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" size="sm" onClick={handleToggleLanguage}>
+              {copy.languageButton}
+            </Button>
+          </div>
+        )}
         <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
           {copy.completed}
         </p>
@@ -110,11 +115,13 @@ export function ActivateAccountForm({ token, language = 'en', onToggleLanguage }
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
-      <div className="flex justify-end">
-        <Button type="button" variant="outline" size="sm" onClick={handleToggleLanguage}>
-          {copy.languageButton}
-        </Button>
-      </div>
+      {!isDemoBuild && (
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={handleToggleLanguage}>
+            {copy.languageButton}
+          </Button>
+        </div>
+      )}
       <div className="space-y-2">
         <Label htmlFor="activate-name">{copy.nameLabel}</Label>
         <Input

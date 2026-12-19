@@ -1,7 +1,11 @@
 import { create } from 'zustand'
+import { isDemoBuild } from '@/lib/demo-mode'
 
 export type StoreId = 'all' | 'st-clair' | 'woodbridge'
 export type Language = 'ko' | 'en'
+
+// The demo build is English-only, so every language change resolves to 'en'.
+const resolveLanguage = (language: Language): Language => (isDemoBuild ? 'en' : language)
 
 export interface LocalizedText {
   ko: string
@@ -55,7 +59,7 @@ export const useStore = create<AppState>((set) => ({
   isDarkMode: false,
   setDarkMode: (dark) => set({ isDarkMode: dark }),
   toggleDarkMode: () => set((state) => ({ isDarkMode: !state.isDarkMode })),
-  language: 'ko',
-  setLanguage: (language) => set({ language }),
-  toggleLanguage: () => set((state) => ({ language: state.language === 'ko' ? 'en' : 'ko' })),
+  language: resolveLanguage('ko'),
+  setLanguage: (language) => set({ language: resolveLanguage(language) }),
+  toggleLanguage: () => set((state) => ({ language: resolveLanguage(state.language === 'ko' ? 'en' : 'ko') })),
 }))

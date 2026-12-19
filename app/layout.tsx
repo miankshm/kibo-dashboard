@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/next'
 import { WorkflowProvider } from '@/contexts/workflow-context'
 import { ThemeProvider } from '@/components/providers/ThemeProvider'
 import { LanguageSync } from '@/components/providers/LanguageSync'
+import { isDemoBuild } from '@/lib/demo-mode'
 import './globals.css'
 
 const geistSans = Geist({
@@ -17,8 +18,8 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'Kibo Dashboard - 통합 매출 관리 | Sales Operations',
-  description: 'Kibo Sushi 2개 지점의 통합 매출 관리 대시보드 / Unified sales dashboard for two Kibo Sushi locations',
+  title: isDemoBuild ? 'Kibo Dashboard - Sales Operations' : 'Kibo Dashboard - 통합 매출 관리 | Sales Operations',
+  description: isDemoBuild ? 'Unified sales dashboard for two Kibo Sushi locations' : 'Kibo Sushi 2개 지점의 통합 매출 관리 대시보드 / Unified sales dashboard for two Kibo Sushi locations',
   generator: 'v0.app',
   icons: {
     icon: [
@@ -56,7 +57,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="ko" className="bg-background" suppressHydrationWarning>
+    <html lang={isDemoBuild ? 'en' : 'ko'} className="bg-background" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}>
         <ThemeProvider>
           <WorkflowProvider>
