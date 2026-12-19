@@ -1,32 +1,19 @@
+import { getDemoDbHost } from './demo-db-host.mjs'
+
 export function isDemoMode(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.APP_ENV === 'demo'
 }
 
-// Accepts a raw connection string and returns its host without the "-pooler" suffix,
-// so the direct and pooled endpoints of the same Neon project compare equal.
-export function getDatabaseEndpointHost(databaseUrl: string | undefined): string | null {
-  const trimmed = databaseUrl?.trim().replace(/^['"]|['"]$/g, '')
-  if (!trimmed) {
-    return null
-  }
-
-  try {
-    const host = new URL(trimmed).hostname.toLowerCase()
-    return host.replace(/^([^.]+)-pooler(?=\.)/, '$1')
-  } catch {
-    return null
-  }
-}
-
 // Fails closed: destructive demo operations run only when the demo DB host is known
-// and differs from the production DB host (PRODUCTION_DB_HOST, host name only, no credentials).
+// and differs from the production DB host. PRODUCTION_DB_HOST may be a host name or a
+// connection URL; only the host is compared.
 export function assertDemoDatabaseIsSafe(env: NodeJS.ProcessEnv = process.env): void {
   if (!isDemoMode(env)) {
     throw new Error('Demo mode is not enabled (APP_ENV=demo).')
   }
 
-  const demoHost = getDatabaseEndpointHost(env.DATABASE_URL)
-  const productionHost = getDatabaseEndpointHost(env.PRODUCTION_DB_HOST)
+  const demoHost = getDemoDbHost(env.DATABASE_URL)
+  const productionHost = getDemoDbHost(env.PRODUCTION_DB_HOST)
 
   if (!demoHost) {
     throw new Error('DATABASE_URL is missing or invalid.')

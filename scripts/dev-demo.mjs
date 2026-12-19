@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { getDemoDbHost } from '../lib/demo-db-host.mjs'
 
 const envFile = '.env.demo.local'
 
@@ -13,27 +14,19 @@ if (!existsSync(envFile)) {
 
 process.loadEnvFile(envFile)
 
-// Same host normalization as lib/demo-mode.ts: lowercase and drop the "-pooler" suffix.
-function dbHost(url) {
-  const host = new URL(url).hostname.toLowerCase()
-  return host.replace(/-pooler(?=\.)/, '')
-}
-
 if (process.env.APP_ENV !== 'demo') {
   console.error(`${envFile} must set APP_ENV=demo.`)
   process.exit(1)
 }
 
-const productionHost = process.env.PRODUCTION_DB_HOST?.trim().toLowerCase()
+const productionHost = getDemoDbHost(process.env.PRODUCTION_DB_HOST)
 if (!productionHost) {
-  console.error(`${envFile} must set PRODUCTION_DB_HOST.`)
+  console.error(`${envFile} must set PRODUCTION_DB_HOST to a valid host name or connection URL.`)
   process.exit(1)
 }
 
-let demoHost
-try {
-  demoHost = dbHost(process.env.DATABASE_URL ?? '')
-} catch {
+const demoHost = getDemoDbHost(process.env.DATABASE_URL)
+if (!demoHost) {
   console.error(`${envFile} must set a valid DATABASE_URL.`)
   process.exit(1)
 }
